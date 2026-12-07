@@ -16,6 +16,11 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.view.View;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.content.ContextCompat;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import android.app.KeyguardManager;
+import java.util.concurrent.Executor;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.PermissionRequest;
@@ -407,6 +412,72 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public String getAppVersion() {
             return BuildConfig.VERSION_NAME;
+        }
+
+        // Biometric app-lock support. WebView does NOT implement WebAuthn, so
+        // the web layer's platform-authenticator path can never work inside
+        // the APK - the fingerprint prompt has to come from native code.
+        // canUseBiometrics() is async, so it reports back through a JS callback.
+        @JavascriptInterface
+        public void canUseBiometrics() {
+            runOnUiThread(() -> {
+                boolean ok = false;
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        KeyguardManager kg = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                        ok = kg != null && kg.isDeviceSecure()
+                                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+                    }
+                } catch (Throwable ignored) {}
+                final boolean result = ok;
+                webView.post(() -> webView.evaluateJavascript(
+                        "window.__nexaBioCapability && window.__nexaBioCapability(" + result + ")", null));
+            });
+        }
+
+        // Show the OS biometric prompt. Resolves true/false into the same
+        // callback channel; the web layer treats a false as "use the PIN".
+        @JavascriptInterface
+        public void verifyBiometric() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                    resolveBiometric(false);
+                    return;
+                }
+                try {
+                    Executor executor = ContextCompat.getMainExecutor(MainActivity.this);
+                    BiometricPrompt prompt = new BiometricPrompt(MainActivity.this,
+                            executor, new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                            resolveBiometric(true);
+                        }
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence msg) {
+                            resolveBiometric(false);
+                        }
+                        @Override
+                        public void onAuthenticationFailed() {
+                            // Leave the prompt up: one bad scan is not a failure.
+                        }
+                    });
+                    BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                            .setTitle("Unlock Nexa")
+                            .setSubtitle("Confirm your fingerprint or Face")
+                            .setNegativeButtonText("Use PIN")
+                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                            .build();
+                    prompt.authenticate(info);
+                } catch (Throwable t) {
+                    android.util.Log.w("NexaBio", "prompt failed: " + t.getMessage());
+                    resolveBiometric(false);
+                }
+            });
+        }
+
+        private void resolveBiometric(boolean ok) {
+            webView.post(() -> webView.evaluateJavascript(
+                    "window.__nexaBioResult && window.__nexaBioResult(" + ok + ")", null));
         }
 
         // The web app reports the signed-in uid so we can tie the FCM token to it.
