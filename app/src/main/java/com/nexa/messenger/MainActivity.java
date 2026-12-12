@@ -93,6 +93,11 @@ public class MainActivity extends AppCompatActivity {
      *  in-app navigation and must not re-run the fade). */
     private boolean splashDismissed = false;
     private final java.util.List<ObjectAnimator> splashBarAnimators = new java.util.ArrayList<>();
+    /** Guards centreSplashOrbOnWindow() — it measures, so re-running would
+     *  compound the offset. Reset whenever the splash is re-armed. */
+    private boolean splashOrbCentred = false;
+    /** Bounded retries while the splash has no layout yet. */
+    private int splashCentreAttempts = 0;
 
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
@@ -163,15 +168,19 @@ public class MainActivity extends AppCompatActivity {
                 nativeSplash.setVisibility(View.VISIBLE);
             }
             splashDismissed = false;
+            splashOrbCentred = false;
+            splashCentreAttempts = 0;
             webView.setVisibility(View.INVISIBLE);
             webView.reload();
             if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
+            centreSplashOrbOnWindow();
         });
 
         // Bars have no height until the first layout pass, so the pivot has to
         // be read after one — starting the animation in onCreate would scale
         // them from y=0 and make the whole row collapse.
         if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
+        centreSplashOrbOnWindow();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -696,6 +705,57 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             Toast.makeText(this, "Could not start installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Centre the splash ORB on the window, not the whole column.
+     *
+     *  Android 12+'s system splash always draws its icon dead centre, and
+     *  nexa_window_bg.xml does the same, so those two stages agree. The native
+     *  splash is a vertically centred COLUMN (orb + wordmark + tagline +
+     *  equaliser + "loading"), which leaves its orb about half the text block's
+     *  height ABOVE the window centre — ~79dp on an 844dp phone. The mark
+     *  therefore jumped at hand-off, and that jump is the "shaking" on open.
+     *
+     *  Setting the leading spacer's height to the text block's height makes the
+     *  column spacer + orb + text, whose orb centre is exactly H/2 + (S-T)/2,
+     *  i.e. dead centre when S == T. A spacer rather than root padding because
+     *  the root uses fitsSystemWindows, whose insets live in that padding, and
+     *  overwriting it would drop the status-bar inset.
+     *
+     *  Measured, not assumed: the text block's height depends on resolved font
+     *  metrics and the user's font-size setting. */
+    private void centreSplashOrbOnWindow() {
+        if (nativeSplash == null) return;
+        View text = nativeSplash.findViewWithTag("splashText");
+        View spacer = nativeSplash.findViewById(R.id.splashSpacer);
+        if (text == null || spacer == null) return;
+        nativeSplash.post(() -> {
+            try {
+                if (splashOrbCentred) return;
+                if (text.getHeight() == 0) {
+                    // No layout pass yet (the splash may still be GONE at boot).
+                    // Retry shortly instead of silently skipping the correction.
+                    if (splashCentreAttempts++ < 8) {
+                        nativeSplash.postDelayed(this::centreSplashOrbOnWindow, 50);
+                    }
+                    return;
+                }
+                int textH = text.getHeight();
+                int orbH = nativeSplash.findViewWithTag("splashOrb") != null
+                        ? nativeSplash.findViewWithTag("splashOrb").getHeight() : 0;
+                // Keep the column inside the window: spacer + orb + text must
+                // fit, so cap the spacer at whatever is left over. On a short
+                // (landscape) splash that means a partial correction instead of
+                // the "loading" line sliding off the bottom.
+                int room = nativeSplash.getHeight() - orbH - textH
+                        - nativeSplash.getPaddingTop() - nativeSplash.getPaddingBottom();
+                int spacerH = Math.max(0, Math.min(textH, room));
+                android.view.ViewGroup.LayoutParams lp = spacer.getLayoutParams();
+                lp.height = spacerH;
+                spacer.setLayoutParams(lp);
+                splashOrbCentred = true;
+            } catch (Throwable ignored) {}
+        });
     }
 
     /**
