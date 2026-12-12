@@ -18,8 +18,8 @@ android {
         applicationId "com.nexa.messenger"
         minSdk 23
         targetSdk 34
-        versionCode 8
-        versionName "1.5.2"
+        versionCode 9
+        versionName "1.5.3"
     }
 
     // A FIXED signing key committed to the repo. CI builds otherwise use a

@@ -33,7 +33,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
-import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -191,7 +190,11 @@ public class MainActivity extends AppCompatActivity {
         // Let the web app tell us its theme so the native window background
         // always matches (prevents the dark->light flash on the first frame).
         webView.addJavascriptInterface(new NexaAndroidBridge(), "NexaAndroid");
-        webView.setBackgroundColor(Color.parseColor("#EDF1F7"));
+        // Do NOT set a fixed colour here. updateNativeTheme() already painted
+        // the LAST-KNOWN theme before this method runs, and a hardcoded light
+        // value here overwrote it — that is what made a dark-theme device flash
+        // light on every cold start. Re-apply the stored theme instead.
+        applyStoredThemeToWebView();
 
         // Never let Chromium auto-darken our light theme.
         try {
@@ -642,6 +645,15 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             Toast.makeText(this, "Could not start installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Paint the WebView with the last-known theme's background colour. */
+    private void applyStoredThemeToWebView() {
+        String theme = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", "light");
+        boolean dark = "nexa".equals(theme) || "dark".equals(theme);
+        try {
+            webView.setBackgroundColor(dark ? 0xFF060C1E : 0xFFEDF1F7);
+        } catch (Throwable ignored) {}
     }
 
     private void updateNativeTheme(String theme) {
