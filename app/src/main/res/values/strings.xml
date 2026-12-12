@@ -3,4 +3,6 @@
     <string name="error_network_title">Connection Lost</string>
     <string name="error_network_msg">Please check your internet connection and try again.</string>
     <string name="btn_retry">Retry</string>
+    <string name="splash_tagline">CHAT · MOMENTS · VIDEO · LIVE</string>
+    <string name="splash_loading">Loading your chats…</string>
 </resources>

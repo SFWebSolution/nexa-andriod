@@ -8,9 +8,18 @@
              switch (see updateNativeTheme()). -->
         <item name="android:statusBarColor">@color/window_background</item>
         <item name="android:navigationBarColor">@color/window_background</item>
-        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowBackground">@drawable/nexa_window_bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!-- One bar of the splash equaliser (the web splash's .nexa-splash-eq). -->
+    <style name="NexaSplashBar">
+        <item name="android:layout_width">3dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_marginStart">2.5dp</item>
+        <item name="android:layout_marginEnd">2.5dp</item>
+        <item name="android:background">@drawable/nexa_splash_bar</item>
     </style>
 
     <style name="Theme.NexaMessenger.NoActionBar" parent="Theme.NexaMessenger">

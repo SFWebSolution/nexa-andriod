@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One equaliser bar. Gradient from the web splash's green -> blue stops. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="2dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="@color/splash_bar_a"
+        android:endColor="@color/splash_bar_b" />
+</shape>

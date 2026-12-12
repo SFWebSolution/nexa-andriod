@@ -86,6 +86,11 @@ public class MainActivity extends AppCompatActivity {
     private ProgressBar progressBar;
     private LinearLayout layoutOffline;
     private Button btnRetry;
+    private View nativeSplash;
+    /** Set once the WebView has painted its first frame, so the splash is only
+     *  ever dismissed once per Activity (onPageCommitVisible can fire again on
+     *  in-app navigation and must not re-run the fade). */
+    private boolean splashDismissed = false;
 
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
@@ -114,6 +119,10 @@ public class MainActivity extends AppCompatActivity {
         // Load the Nexa Messenger App (or the invite link that launched us).
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
+            // A restored WebView already holds a painted page, so it will not
+            // fire onPageCommitVisible again — dismiss the splash straight away
+            // rather than stranding the user on the logo.
+            hideNativeSplash();
         } else {
             webView.loadUrl(deepLinkUrl != null ? deepLinkUrl : APP_URL);
         }
@@ -137,6 +146,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void initViews() {
+        nativeSplash = findViewById(R.id.nativeSplash);
         webView = findViewById(R.id.webView);
         progressBar = findViewById(R.id.progressBar);
         layoutOffline = findViewById(R.id.layoutOffline);
@@ -144,7 +154,14 @@ public class MainActivity extends AppCompatActivity {
 
         btnRetry.setOnClickListener(v -> {
             layoutOffline.setVisibility(View.GONE);
-            webView.setVisibility(View.VISIBLE);
+            // Re-arm the splash so the retry has the same first-paint hand-off
+            // as a cold start instead of showing a blank window.
+            if (nativeSplash != null) {
+                nativeSplash.setAlpha(1f);
+                nativeSplash.setVisibility(View.VISIBLE);
+            }
+            splashDismissed = false;
+            webView.setVisibility(View.INVISIBLE);
             webView.reload();
         });
     }
@@ -297,7 +314,10 @@ public class MainActivity extends AppCompatActivity {
     private class NexaWebChromeClient extends WebChromeClient {
         @Override
         public void onProgressChanged(WebView view, int newProgress) {
-            if (newProgress < 100) {
+            // Stay hidden behind the splash: a loading line across the logo
+            // looks like a glitch. It only starts reporting once the page has
+            // painted and the splash has handed over.
+            if (splashDismissed && newProgress < 100) {
                 progressBar.setVisibility(View.VISIBLE);
                 progressBar.setProgress(newProgress);
             } else {
@@ -338,13 +358,32 @@ public class MainActivity extends AppCompatActivity {
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
             layoutOffline.setVisibility(View.GONE);
-            webView.setVisibility(View.VISIBLE);
+            // Deliberately does NOT show the WebView. onPageStarted fires before
+            // any pixels exist, so revealing here exposed the bare window
+            // background — the grey band. The WebView is revealed in
+            // onPageCommitVisible, when there is a frame to show.
+        }
+
+        /**
+         * The page has painted its first frame. This is the earliest moment the
+         * WebView has real pixels, so it is where the native splash hands over.
+         * onPageStarted is too early and onPageFinished too late (the page is
+         * fully loaded but the user would stare at the splash the whole time).
+         */
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            super.onPageCommitVisible(view, url);
+            hideNativeSplash();
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
             progressBar.setVisibility(View.GONE);
+            // Fallback: onPageCommitVisible needs API 23+ and is skipped when a
+            // load is served entirely from cache in some Chromium builds. If the
+            // page is finished, it has certainly painted.
+            hideNativeSplash();
         }
 
         @Override
@@ -396,6 +435,10 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) {
+                // Clear the splash first: otherwise a failed load leaves the
+                // logo on screen forever and the Retry button is unreachable
+                // underneath it.
+                hideNativeSplash();
                 webView.setVisibility(View.GONE);
                 layoutOffline.setVisibility(View.VISIBLE);
             }
@@ -647,6 +690,49 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Cross-fade the native splash away and reveal the WebView.
+     *
+     * Called when the page has painted (onPageCommitVisible, with onPageFinished
+     * as the fallback). Both happen on the UI thread, but this is idempotent and
+     * safe to call from anywhere: the flag makes every call after the first a
+     * no-op, so in-app navigation cannot re-hide a WebView the user is using.
+     */
+    private void hideNativeSplash() {
+        if (splashDismissed) return;
+        splashDismissed = true;
+        runOnUiThread(() -> {
+            try {
+                if (webView != null) webView.setVisibility(View.VISIBLE);
+                if (nativeSplash == null) return;
+                // 260ms matches the web splash's own .3s opacity transition, so
+                // the native and web stages fade at the same rate.
+                nativeSplash.animate()
+                        .alpha(0f)
+                        .setDuration(260)
+                        .withEndAction(() -> {
+                            if (nativeSplash != null) nativeSplash.setVisibility(View.GONE);
+                        })
+                        .start();
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    /**
+     * Recolour the native splash for the stored theme. The web app's dark mode
+     * is a user preference, not the system night mode, so the drawable cannot be
+     * chosen by resource qualifiers alone — it has to be swapped at runtime,
+     * before the page paints, or a dark-theme user gets a light splash.
+     */
+    private void applyThemeToNativeSplash(boolean dark) {
+        if (nativeSplash == null) return;
+        try {
+            nativeSplash.setBackgroundResource(dark
+                    ? R.drawable.nexa_splash_bg_dark
+                    : R.drawable.nexa_splash_bg_light);
+        } catch (Throwable ignored) {}
+    }
+
     /** Paint the WebView with the last-known theme's background colour. */
     private void applyStoredThemeToWebView() {
         String theme = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", "light");
@@ -664,6 +750,7 @@ public class MainActivity extends AppCompatActivity {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", dark ? "nexa" : "light").apply();
         runOnUiThread(() -> {
             try {
+                applyThemeToNativeSplash(dark);
                 getWindow().setBackgroundDrawable(new ColorDrawable(bg));
                 webView.setBackgroundColor(bg);
                 getWindow().setStatusBarColor(bg);

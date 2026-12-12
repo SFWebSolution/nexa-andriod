@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Nexa mark: the web splash's rounded-square badge with the "N".
+
+     Authored on a 72x72 viewport to match the web splash's phone size
+     (.nexa-splash-logo at <=480px: 72px, radius 22px, 39px glyph), so every
+     number here maps 1:1 to a CSS pixel in dashboard.html.
+
+     Solid #166FE5 rather than the web's 140deg gradient: vector gradients need
+     API 24 and this app supports API 23. #166FE5 is the gradient's 48%
+     mid-stop, so the mark reads the same at splash size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+
+    <!-- Rounded square: 22dp corner radius, matching border-radius:22px. -->
+    <path
+        android:pathData="M22,0 H50 A22,22 0 0 1 72,22 V50 A22,22 0 0 1 50,72 H22 A22,22 0 0 1 0,50 V22 A22,22 0 0 1 22,0 Z"
+        android:fillColor="#166FE5" />
+
+    <!-- The "N": 39px glyph, drawn as a stroked path. -->
+    <path
+        android:pathData="M23,49 L23,23 L49,49 L49,23"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

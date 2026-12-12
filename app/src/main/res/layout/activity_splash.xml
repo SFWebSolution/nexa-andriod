@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native launch splash, on screen from the very first frame (it is layered
+     over the window background, so it appears before the WebView exists) until
+     the page has painted and calls hideNativeSplash().
+
+     Metrics are copied from the web splash in dashboard.html so the hand-off is
+     invisible — when the WebView paints its own splash, the mark, wordmark and
+     tagline are already in the same place at the same size. A CSS pixel maps to
+     one dp in an Android WebView at default zoom.
+
+     IMPORTANT: the values below are the PHONE ones (the web splash's
+     @media (max-width: 480px) block), because that is where the APK lives:
+
+       .nexa-splash-orb      132px  -> the logo sits inside a 132dp box
+       .nexa-splash-logo     72px, radius 22px, 39px glyph
+       .nexa-splash-name     27px / 800
+       .nexa-splash-tag      11px / 600, letter-spacing 2.8px
+       .nexa-splash-inner    flex column, gap 20px
+       .nexa-splash-eq       18px tall
+
+     The orb's 132dp box matters even though the rings are not drawn natively:
+     it is 30dp of transparent padding above and below the mark, and that
+     padding is what positions the whole column. Matching the logo alone would
+     put the native column 30dp lower than the web one.
+
+     fitsSystemWindows keeps the column centred in the same box the web page
+     sees (below the status bar), matching the non-edge-to-edge window. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/nativeSplash"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/nexa_splash_bg_light"
+    android:fitsSystemWindows="true"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- Stands in for .nexa-splash-orb: same 132dp box, logo centred in it. -->
+    <FrameLayout
+        android:layout_width="132dp"
+        android:layout_height="132dp">
+
+        <ImageView
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_gravity="center"
+            android:src="@drawable/nexa_splash_logo"
+            android:contentDescription="@string/app_name" />
+    </FrameLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/app_name"
+        android:textColor="@color/splash_ink"
+        android:textSize="27sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.018"
+        android:fontFamily="sans-serif-black" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/splash_tagline"
+        android:textColor="@color/splash_muted"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.254"
+        android:fontFamily="sans-serif-medium" />
+
+    <!-- The web splash's equaliser, so both stages share the same motion. -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="18dp"
+        android:layout_marginTop="20dp"
+        android:orientation="horizontal"
+        android:gravity="bottom|center_horizontal">
+
+        <View style="@style/NexaSplashBar" />
+        <View style="@style/NexaSplashBar" />
+        <View style="@style/NexaSplashBar" />
+        <View style="@style/NexaSplashBar" />
+        <View style="@style/NexaSplashBar" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/splash_loading"
+        android:textColor="@color/splash_faint"
+        android:textSize="11.5sp" />
+</LinearLayout>

@@ -5,6 +5,11 @@
     android:background="@color/window_background">
 
     <!-- Native Hardware-Accelerated WebView with Pure Smooth Scrolling -->
+    <!-- Starts INVISIBLE. A WebView is transparent until Chromium paints its
+         first frame, so leaving it visible showed the bare window background
+         (the grey band). MainActivity reveals it on onPageCommitVisible, i.e.
+         when the page has actually painted, and fades the native splash out at
+         the same moment so the two cross-fade with nothing between them. -->
     <WebView
         android:id="@+id/webView"
         android:layout_width="match_parent"
@@ -12,7 +17,15 @@
         android:background="@color/window_background"
         android:overScrollMode="never"
         android:scrollbars="none"
-        android:forceDarkAllowed="false" />
+        android:forceDarkAllowed="false"
+        android:visibility="invisible" />
+
+    <!-- Native launch splash. Drawn over the WebView so the logo is on screen
+         from the first frame until the page has painted its own splash. -->
+    <include
+        layout="@layout/activity_splash"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
     <!-- Top Loading Progress Indicator -->
     <ProgressBar

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12+ draws its OWN splash before our window exists. Left alone it
+         shows the launcher icon on a plain background, which is a different
+         screen from ours and reads as a flash. Pointing it at the same wash +
+         mark makes the system splash and the native splash the same image, so
+         the launch is continuous from the very first millisecond. -->
+    <style name="Theme.NexaMessenger" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryVariant">@color/primary_dark</item>
+        <item name="colorOnPrimary">@color/text_primary</item>
+        <item name="android:statusBarColor">@color/window_background</item>
+        <item name="android:navigationBarColor">@color/window_background</item>
+        <item name="android:windowBackground">@drawable/nexa_window_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <item name="android:windowSplashScreenBackground">@color/splash_system_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nexa_system_splash_icon</item>
+        <item name="android:windowSplashScreenAnimationDuration">200</item>
+    </style>
+</resources>

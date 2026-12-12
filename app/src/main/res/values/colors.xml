@@ -14,6 +14,17 @@
          first frame flashes a dark screen. MainActivity repaints this live
          when the user switches theme (see the NexaAndroid JS bridge). -->
     <color name="window_background">#EDF1F7</color>
+    <!-- Launch splash. Mirrors the web splash's sp-* design tokens so the native
+         stage and the web stage are visibly the same screen. -->
+    <color name="splash_ink">#0D1830</color>
+    <color name="splash_muted">#5A6B8C</color>
+    <color name="splash_faint">#8A99B5</color>
+    <color name="splash_bar_a">#35C98A</color>
+    <color name="splash_bar_b">#4A94F0</color>
+    <!-- Android 12+ system splash background. Must be OPAQUE and match the
+         wash's mid tone, because the system splash cannot draw a gradient. -->
+    <color name="splash_system_bg">#E8EEFB</color>
+
     <!-- Offline screen text on the light background -->
     <color name="offline_title">#0D1830</color>
     <color name="offline_msg">#45536B</color>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark-theme counterpart of nexa_splash_bg_light. Matches the web splash's
+     `html[data-theme="nexa"]` radial wash so a dark-theme device never sees a
+     light band before the page paints. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:centerX="0.5"
+        android:centerY="0.35"
+        android:gradientRadius="1200dp"
+        android:startColor="#0C0F16"
+        android:centerColor="#06080D"
+        android:endColor="#04050A" />
+</shape>

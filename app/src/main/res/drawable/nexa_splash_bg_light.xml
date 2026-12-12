@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window background shown from the instant the process starts until the
+     WebView paints. It is deliberately the SAME radial wash as the web app's
+     own .nexa-splash, so the hand-off from the native splash to the web splash
+     is invisible instead of a grey band between them.
+
+     Kept in sync with `background: radial-gradient(120% 120% at 50% 30%,
+     #f2f6ff 0%, #e8eefb 45%, #dfe7f6 100%)` in dashboard.html. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:centerX="0.5"
+        android:centerY="0.3"
+        android:gradientRadius="1200dp"
+        android:startColor="#F2F6FF"
+        android:centerColor="#E8EEFB"
+        android:endColor="#DFE7F6" />
+</shape>

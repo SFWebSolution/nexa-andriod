@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark variants of the splash tokens. Matches the web splash under
+         html[data-theme="nexa"]. -->
+    <color name="splash_ink">#E6EBF2</color>
+    <color name="splash_muted">#9AA8BF</color>
+    <color name="splash_faint">#6B7A93</color>
+    <color name="splash_system_bg">#06080D</color>
+</resources>

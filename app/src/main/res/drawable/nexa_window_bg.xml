@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window background from process start until MainActivity draws: the same
+     radial wash and mark as the in-app splash, so there is no flat grey band
+     before the logo appears.
+
+     This is the LIGHT variant. drawable-night/nexa_window_bg.xml holds the dark
+     one, so the night qualifier picks the right image without any theme
+     duplicating it (a v31 theme would otherwise outrank a values-night one). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/nexa_splash_bg_light" />
+    <item
+        android:width="72dp"
+        android:height="72dp"
+        android:gravity="center"
+        android:drawable="@drawable/nexa_splash_logo" />
+</layer-list>
