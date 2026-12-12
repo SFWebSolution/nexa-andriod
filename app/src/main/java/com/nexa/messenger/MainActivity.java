@@ -33,6 +33,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
+import android.animation.ObjectAnimator;
 import android.graphics.drawable.ColorDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -91,6 +92,7 @@ public class MainActivity extends AppCompatActivity {
      *  ever dismissed once per Activity (onPageCommitVisible can fire again on
      *  in-app navigation and must not re-run the fade). */
     private boolean splashDismissed = false;
+    private final java.util.List<ObjectAnimator> splashBarAnimators = new java.util.ArrayList<>();
 
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
@@ -163,7 +165,13 @@ public class MainActivity extends AppCompatActivity {
             splashDismissed = false;
             webView.setVisibility(View.INVISIBLE);
             webView.reload();
+            if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
         });
+
+        // Bars have no height until the first layout pass, so the pivot has to
+        // be read after one — starting the animation in onCreate would scale
+        // them from y=0 and make the whole row collapse.
+        if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -698,11 +706,45 @@ public class MainActivity extends AppCompatActivity {
      * safe to call from anywhere: the flag makes every call after the first a
      * no-op, so in-app navigation cannot re-hide a WebView the user is using.
      */
+    /**
+     * Run the splash equaliser, mirroring the web splash's nexaSplashEq.
+     *
+     * The five bars are all full height in the layout (that is the CSS default
+     * too — the animation's scaleY is what makes them read as an equaliser). The
+     * web version staggers them by 120ms; a shared 1.15s period with a per-bar
+     * offset reproduces that, and scaling from the bottom keeps them anchored to
+     * the baseline the way transform-origin: bottom center does on the web.
+     */
+    private void startSplashEqualiser() {
+        int[] ids = {R.id.splashBar1, R.id.splashBar2, R.id.splashBar3, R.id.splashBar4, R.id.splashBar5};
+        for (int i = 0; i < ids.length; i++) {
+            View bar = findViewById(ids[i]);
+            if (bar == null) continue;
+            bar.setPivotY(bar.getHeight());
+            ObjectAnimator anim = ObjectAnimator.ofFloat(bar, "scaleY", 0.26f, 1f, 0.26f);
+            anim.setDuration(1150);
+            anim.setStartDelay(i * 120L);
+            anim.setRepeatCount(ObjectAnimator.INFINITE);
+            anim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            anim.start();
+            splashBarAnimators.add(anim);
+        }
+    }
+
+    /** Stop and release the equaliser so it cannot outlive the splash. */
+    private void stopSplashEqualiser() {
+        for (ObjectAnimator a : splashBarAnimators) {
+            try { a.cancel(); } catch (Throwable ignored) {}
+        }
+        splashBarAnimators.clear();
+    }
+
     private void hideNativeSplash() {
         if (splashDismissed) return;
         splashDismissed = true;
         runOnUiThread(() -> {
             try {
+                stopSplashEqualiser();
                 if (webView != null) webView.setVisibility(View.VISIBLE);
                 if (nativeSplash == null) return;
                 // 260ms matches the web splash's own .3s opacity transition, so

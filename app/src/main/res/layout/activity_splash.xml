@@ -79,11 +79,21 @@
         android:orientation="horizontal"
         android:gravity="bottom|center_horizontal">
 
-        <View style="@style/NexaSplashBar" />
-        <View style="@style/NexaSplashBar" />
-        <View style="@style/NexaSplashBar" />
-        <View style="@style/NexaSplashBar" />
-        <View style="@style/NexaSplashBar" />
+        <View
+            android:id="@+id/splashBar1"
+            style="@style/NexaSplashBar" />
+        <View
+            android:id="@+id/splashBar2"
+            style="@style/NexaSplashBar" />
+        <View
+            android:id="@+id/splashBar3"
+            style="@style/NexaSplashBar" />
+        <View
+            android:id="@+id/splashBar4"
+            style="@style/NexaSplashBar" />
+        <View
+            android:id="@+id/splashBar5"
+            style="@style/NexaSplashBar" />
     </LinearLayout>
 
     <TextView

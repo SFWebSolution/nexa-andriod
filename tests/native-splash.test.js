@@ -259,6 +259,48 @@ t("the splash is centred in the same box as the web page", () => {
   ok(/android:gravity="center"/.test(xml), "column must be centred");
 });
 
+/* ── The equaliser ─────────────────────────────────────────────────────────── */
+
+t("the equaliser bars have ids so they can be animated", () => {
+  const xml = read("app/src/main/res/layout/activity_splash.xml");
+  for (let i = 1; i <= 5; i++) {
+    ok(xml.includes(`@+id/splashBar${i}`), `bar ${i} has no id`);
+  }
+});
+
+t("the equaliser animates scaleY like the web keyframes", () => {
+  const i = MAIN.indexOf("private void startSplashEqualiser");
+  ok(i !== -1, "startSplashEqualiser missing");
+  const body = MAIN.slice(i, i + 900);
+  ok(/"scaleY"/.test(body), "must animate scaleY (the bars are full height otherwise)");
+  ok(/0\.26f, 1f, 0\.26f/.test(body), "must match the web keyframes' 0.26 -> 1 -> 0.26");
+  ok(/setPivotY/.test(body), "must pivot at the bottom or the bars grow upward from the middle");
+});
+
+t("the equaliser is staggered and repeating", () => {
+  const i = MAIN.indexOf("private void startSplashEqualiser");
+  const body = MAIN.slice(i, i + 900);
+  ok(/setRepeatCount\(ObjectAnimator\.INFINITE\)/.test(body), "must loop while the splash is up");
+  ok(/setStartDelay\(i \* 120/.test(body), "must stagger the bars like the web's 120ms delays");
+});
+
+t("the equaliser starts after layout, not in onCreate", () => {
+  // The bars have zero height before the first layout pass, so setPivotY would
+  // read 0 and the whole row would collapse.
+  ok(/nativeSplash\.post\(this::startSplashEqualiser\)/.test(MAIN),
+     "must post so the pivot is read after a layout pass");
+});
+
+t("the equaliser is cancelled when the splash is dismissed", () => {
+  const i = MAIN.indexOf("private void hideNativeSplash()");
+  const body = MAIN.slice(i, i + 900);
+  ok(/stopSplashEqualiser\(\)/.test(body), "an infinite animation must not outlive the splash");
+  const s = MAIN.indexOf("private void stopSplashEqualiser");
+  ok(s !== -1, "stopSplashEqualiser missing");
+  ok(/cancel\(\)/.test(MAIN.slice(s, s + 300)), "must cancel the animators");
+  ok(/splashBarAnimators\.clear\(\)/.test(MAIN.slice(s, s + 300)), "must drop the references");
+});
+
 /* ── Version invariant ─────────────────────────────────────────────────────── */
 
 t("the APK version matches the web's latest-version constant", () => {
