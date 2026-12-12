@@ -72,12 +72,16 @@
     </FrameLayout>
 
     <!-- Tagged so MainActivity can measure the block and centre the ORB on the
-         window instead of centring the whole column (see the root comment). -->
+         window instead of centring the whole column (see the root comment).
+         Also given an id: the splash opens on the MARK ALONE and this block
+         fades up beneath it a beat later (MainActivity.revealSplashText). -->
     <LinearLayout
+        android:id="@+id/splashTextBlock"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center_horizontal"
+        android:alpha="0"
         android:tag="splashText">
 
         <TextView

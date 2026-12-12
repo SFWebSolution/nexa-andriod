@@ -96,6 +96,12 @@ public class MainActivity extends AppCompatActivity {
     /** Guards centreSplashOrbOnWindow() — it measures, so re-running would
      *  compound the offset. Reset whenever the splash is re-armed. */
     private boolean splashOrbCentred = false;
+    /** Stage 2 of the splash (the text block fading up under the mark). Held so
+     *  a re-arm can cancel a pending reveal, and so it only runs once. */
+    private final android.os.Handler splashHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean splashTextRevealed = false;
+    private static final long SPLASH_MARK_DWELL_MS = 550L;
     /** Bounded retries while the splash has no layout yet. */
     private int splashCentreAttempts = 0;
 
@@ -170,17 +176,15 @@ public class MainActivity extends AppCompatActivity {
             splashDismissed = false;
             splashOrbCentred = false;
             splashCentreAttempts = 0;
+            rearmSplashText();
             webView.setVisibility(View.INVISIBLE);
             webView.reload();
-            if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
             centreSplashOrbOnWindow();
+            scheduleSplashTextReveal();
         });
 
-        // Bars have no height until the first layout pass, so the pivot has to
-        // be read after one — starting the animation in onCreate would scale
-        // them from y=0 and make the whole row collapse.
-        if (nativeSplash != null) nativeSplash.post(this::startSplashEqualiser);
         centreSplashOrbOnWindow();
+        scheduleSplashTextReveal();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -756,6 +760,49 @@ public class MainActivity extends AppCompatActivity {
                 splashOrbCentred = true;
             } catch (Throwable ignored) {}
         });
+    }
+
+    /** Stage 2: fade the wordmark / tagline / equaliser / loading line up under
+     *  the mark, mirroring the web splash's `.nexa-splash-stage2`.
+     *
+     *  The splash opens on the Nexa mark ALONE. The text block starts at
+     *  alpha 0 and arrives SPLASH_MARK_DWELL_MS later. It is a floor, not a
+     *  delay on the hand-off: hideNativeSplash() can fire first and this simply
+     *  never runs. Same timing and easing as the web so the two stages read as
+     *  one arrival. */
+    private void scheduleSplashTextReveal() {
+        if (splashTextRevealed) return;
+        splashTextRevealed = true;
+        splashHandler.postDelayed(this::revealSplashText, SPLASH_MARK_DWELL_MS);
+    }
+
+    private void revealSplashText() {
+        try {
+            if (nativeSplash == null || splashDismissed) return;
+            View block = nativeSplash.findViewById(R.id.splashTextBlock);
+            if (block == null) return;
+            block.animate().alpha(1f).setDuration(450)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+            // The bars have no height until the block is laid out, so their
+            // pivot is only readable now — this is also the first moment they
+            // are visible, so the row is never animated unseen.
+            startSplashEqualiser();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Put the text block back to invisible so a reload replays stage 1. */
+    private void rearmSplashText() {
+        splashHandler.removeCallbacks(this::revealSplashText);
+        splashTextRevealed = false;
+        try {
+            if (nativeSplash == null) return;
+            View block = nativeSplash.findViewById(R.id.splashTextBlock);
+            if (block != null) {
+                block.animate().cancel();
+                block.setAlpha(0f);
+            }
+        } catch (Throwable ignored) {}
     }
 
     /**
