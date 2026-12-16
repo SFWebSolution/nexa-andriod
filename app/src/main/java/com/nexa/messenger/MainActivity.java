@@ -619,6 +619,31 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
+     * The public directory a downloaded file belongs in, chosen from its
+     * extension. Movies/Pictures/Music are MediaStore-indexed, so a gallery or
+     * music app picks the file up automatically; anything else stays in
+     * Downloads where a "where did my file go" search starts.
+     */
+    private String publicDirFor(String filename) {
+        String lower = filename == null ? "" : filename.toLowerCase(java.util.Locale.US);
+        if (lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mov")
+                || lower.endsWith(".m4v") || lower.endsWith(".mkv") || lower.endsWith(".3gp")) {
+            return Environment.DIRECTORY_MOVIES;
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")
+                || lower.endsWith(".gif") || lower.endsWith(".webp") || lower.endsWith(".bmp")
+                || lower.endsWith(".heic")) {
+            return Environment.DIRECTORY_PICTURES;
+        }
+        if (lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".aac")
+                || lower.endsWith(".ogg") || lower.endsWith(".opus") || lower.endsWith(".wav")
+                || lower.endsWith(".amr")) {
+            return Environment.DIRECTORY_MUSIC;
+        }
+        return Environment.DIRECTORY_DOWNLOADS;
+    }
+
+    /**
      * Enqueues a DownloadManager job for {@code url}. Returns true when the job
      * was accepted. Never throws: callers fall back to the browser on failure.
      */
@@ -639,7 +664,12 @@ public class MainActivity extends AppCompatActivity {
             request.allowScanningByMediaScanner();
             request.setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            // Route by media type so the file lands where the user expects to find
+            // it: a saved video should appear in the Gallery, not buried in a
+            // Downloads folder. MediaStore-indexed dirs (Movies/Pictures/Music)
+            // are scanned by gallery apps; DIRECTORY_DOWNLOADS is not, which is
+            // why saved clips never showed up in the phone's gallery.
+            request.setDestinationInExternalPublicDir(publicDirFor(name), name);
 
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm == null) return false;
