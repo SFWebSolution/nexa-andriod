@@ -285,6 +285,14 @@ public class MainActivity extends AppCompatActivity {
                 permissionsNeeded.add(Manifest.permission.POST_NOTIFICATIONS);
             }
         }
+        // API 23-28 write saved clips through the legacy FileOutputStream path,
+        // which needs this granted at runtime. The manifest caps it at maxSdk 28,
+        // so Q+ never asks and uses MediaStore instead.
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                permissionsNeeded.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            }
+        }
 
         if (!permissionsNeeded.isEmpty()) {
             ActivityCompat.requestPermissions(this, permissionsNeeded.toArray(new String[0]), PERMISSION_REQUEST_CODE);
@@ -590,6 +598,96 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void downloadFile(String url, String filename) {
             runOnUiThread(() -> enqueueDownload(url, filename));
+        }
+
+        /**
+         * Saves bytes the WEB LAYER produced in memory - currently the
+         * animated-watermark download, which is re-encoded on a canvas and
+         * therefore exists only as a Blob. A blob: URL is useless to
+         * DownloadManager (separate process, no Blob store), so the page hands
+         * us base64 and we write the file ourselves.
+         *
+         * Runs off the UI thread: a 20 MB clip is ~27 MB of base64 and must not
+         * block the WebView's JS bridge.
+         */
+        @JavascriptInterface
+        public void saveBlobFile(String base64, String filename, String mimeType) {
+            final String data = base64;
+            final String name = filename;
+            final String mime = mimeType;
+            new Thread(() -> writeBlobFile(data, name, mime)).start();
+        }
+    }
+
+    /**
+     * Writes a base64 payload into the shared media collection. Mirrors
+     * enqueueDownload's directory routing so a saved clip lands in the Gallery
+     * exactly as a DownloadManager job would.
+     *
+     * MediaStore is used on Q+ because scoped storage forbids writing straight
+     * into Movies/ without it; older releases fall back to the legacy path.
+     */
+    private void writeBlobFile(String base64, String filename, String mimeType) {
+        if (base64 == null || base64.isEmpty()) return;
+        String name = (filename == null || filename.trim().isEmpty())
+                ? "nexa-video.mp4" : filename.trim();
+        String mime = (mimeType == null || mimeType.trim().isEmpty())
+                ? "video/mp4" : mimeType.trim();
+        if (mime.startsWith("video/webm")) {
+            // Gallery/MediaStore cannot thumbnail these; the web layer already
+            // refuses to send one, so this is belt-and-braces.
+            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                    "This device cannot save WebM", Toast.LENGTH_SHORT).show());
+            return;
+        }
+
+        byte[] bytes;
+        try {
+            bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+        } catch (Exception e) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                    "Could not save the video", Toast.LENGTH_SHORT).show());
+            return;
+        }
+
+        try {
+            String dir = publicDirFor(name);
+            Uri out;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, dir);
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                android.content.ContentResolver cr = getContentResolver();
+                out = cr.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv);
+                if (out == null) throw new java.io.IOException("insert failed");
+                try (java.io.OutputStream os = cr.openOutputStream(out)) {
+                    if (os == null) throw new java.io.IOException("open failed");
+                    os.write(bytes);
+                    os.flush();
+                }
+                cv.clear();
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                cr.update(out, cv, null, null);
+            } else {
+                File target = new File(
+                        Environment.getExternalStoragePublicDirectory(dir), name);
+                File parent = target.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(target)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                android.media.MediaScannerConnection.scanFile(
+                        this, new String[]{target.getAbsolutePath()},
+                        new String[]{mime}, null);
+            }
+            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                    "Saved " + name, Toast.LENGTH_SHORT).show());
+        } catch (Exception e) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                    "Could not save the video", Toast.LENGTH_SHORT).show());
         }
     }
 
