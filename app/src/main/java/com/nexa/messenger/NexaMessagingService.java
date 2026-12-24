@@ -111,14 +111,12 @@ public class NexaMessagingService extends FirebaseMessagingService {
             String tag = (!isCall && msgId != null && !msgId.isEmpty()) ? ("nexa-msg-" + msgId) : null;
             int notifId = isCall ? 2002 : (msgId != null ? msgId.hashCode() : 1001);
 
-            // Home-screen icon badge. setNumber() is what puts the count on the
-            // launcher icon on supported launchers (Samsung, Pixel, most OEMs);
-            // setShowBadge() opts this notification into badging. Calls are
-            // excluded - a ringing call is not an unread message.
+            // Home-screen icon badge. setNumber() is the count the launcher
+            // draws. Badging itself is opted into on the CHANNEL (see
+            // ensureChannels) - NotificationCompat.Builder has no setShowBadge.
+            // Calls are excluded: a ringing call is not an unread message.
             if (!isCall) {
-                int unread = bumpUnread(this, tag, notifId);
-                builder.setNumber(unread);
-                builder.setShowBadge(true);
+                builder.setNumber(bumpUnread(this, tag, notifId));
             }
 
             NotificationManagerCompat.from(this).notify(tag, notifId, builder.build());
