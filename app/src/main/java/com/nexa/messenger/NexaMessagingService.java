@@ -38,6 +38,12 @@ public class NexaMessagingService extends FirebaseMessagingService {
     static final String CALL_CHANNEL_ID = "nexa_calls";
     private static final String PREFS = "nexa_prefs";
     private static final String KEY_UID = "uid";
+    /* Launcher-icon badge state. The count is a running total of unread message
+       notifications (calls never count) and is mirrored onto the icon through
+       NotificationCompat.Builder#setNumber; the tag#id pairs let us cancel
+       exactly those notifications when the user opens the app. */
+    private static final String KEY_UNREAD = "unread_count";
+    private static final String KEY_TAGS = "notif_tags";
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String BACKEND_URL = "https://nexa-backend-e6pq.onrender.com";
 
@@ -104,6 +110,17 @@ public class NexaMessagingService extends FirebaseMessagingService {
             // (same stable tag the web SW uses).
             String tag = (!isCall && msgId != null && !msgId.isEmpty()) ? ("nexa-msg-" + msgId) : null;
             int notifId = isCall ? 2002 : (msgId != null ? msgId.hashCode() : 1001);
+
+            // Home-screen icon badge. setNumber() is what puts the count on the
+            // launcher icon on supported launchers (Samsung, Pixel, most OEMs);
+            // setShowBadge() opts this notification into badging. Calls are
+            // excluded - a ringing call is not an unread message.
+            if (!isCall) {
+                int unread = bumpUnread(this, tag, notifId);
+                builder.setNumber(unread);
+                builder.setShowBadge(true);
+            }
+
             NotificationManagerCompat.from(this).notify(tag, notifId, builder.build());
         } catch (SecurityException se) {
             // POST_NOTIFICATIONS not granted.
@@ -113,14 +130,59 @@ public class NexaMessagingService extends FirebaseMessagingService {
         }
     }
 
+    /**
+     * Count one unread message notification and remember it so it can be
+     * cancelled later. Returns the new running total for setNumber().
+     */
+    static int bumpUnread(Context ctx, String tag, int id) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int n = sp.getInt(KEY_UNREAD, 0) + 1;
+        String entries = sp.getString(KEY_TAGS, "");
+        String entry = (tag == null ? "" : tag) + "#" + id;
+        if (!("," + entries + ",").contains("," + entry + ",")) {
+            entries = entries.isEmpty() ? entry : entries + "," + entry;
+        }
+        sp.edit().putInt(KEY_UNREAD, n).putString(KEY_TAGS, entries).apply();
+        return n;
+    }
+
+    /**
+     * Cancel the message notifications we posted and zero the icon badge.
+     * Called when the app comes to the foreground - the user has seen the
+     * messages, so the home-screen count must not keep nagging.
+     */
+    static void clearBadge(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String entries = sp.getString(KEY_TAGS, "");
+        NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
+        if (!entries.isEmpty()) {
+            for (String e : entries.split(",")) {
+                int h = e.lastIndexOf('#');
+                if (h < 0) continue;
+                String tag = e.substring(0, h);
+                try {
+                    int id = Integer.parseInt(e.substring(h + 1));
+                    if (tag.isEmpty()) nm.cancel(id);
+                    else nm.cancel(tag, id);
+                } catch (Throwable ignored) {
+                    // Notification already gone / unparsable - nothing to undo.
+                }
+            }
+        }
+        sp.edit().putInt(KEY_UNREAD, 0).putString(KEY_TAGS, "").apply();
+    }
+
     /** Create the notification channels up-front so the OS doesn't file messages under "Miscellaneous". */
     static void ensureChannels(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         if (nm.getNotificationChannel(DEFAULT_CHANNEL_ID) == null) {
-            nm.createNotificationChannel(new NotificationChannel(
-                    DEFAULT_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH));
+            NotificationChannel msg = new NotificationChannel(
+                    DEFAULT_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH);
+            // Required for the launcher-icon badge to appear at all.
+            msg.setShowBadge(true);
+            nm.createNotificationChannel(msg);
         }
         if (nm.getNotificationChannel(CALL_CHANNEL_ID) == null) {
             NotificationChannel call = new NotificationChannel(

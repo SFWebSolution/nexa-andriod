@@ -156,6 +156,10 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         isForeground = true;
         NexaMessagingService.ensureChannels(this);
+        // The user is looking at the app, so the home-screen unread badge and
+        // its notifications are done. Without this the count would keep
+        // climbing and never clear.
+        NexaMessagingService.clearBadge(this);
     }
 
     @Override
