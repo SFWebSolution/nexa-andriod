@@ -23,6 +23,7 @@ import android.app.KeyguardManager;
 import java.util.concurrent.Executor;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -82,6 +83,15 @@ public class MainActivity extends AppCompatActivity {
             "https://github.com/SFWebSolution/nexa-andriod/releases/download/latest/Nexa-Messenger.apk";
     private static final int INSTALL_PERMISSION_REQUEST_CODE = 1003;
     private static final int FILE_CHOOSER_REQUEST_CODE = 1002;
+    private static final int LOCATION_PERMISSION_REQUEST_CODE = 1004;
+
+    // A geolocation prompt that arrived before the runtime grant resolved.
+    // Chromium waits for callback.invoke, so it has to be held and answered.
+    private String pendingGeoOrigin;
+    private GeolocationPermissions.Callback pendingGeoCallback;
+    // Set once the user denies location, so a retry does not re-raise the OS
+    // dialog on every single attempt.
+    private boolean locationPromptDenied = false;
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -213,6 +223,16 @@ public class MainActivity extends AppCompatActivity {
         // matches the browser site (and layout/spacing drifts). Pin it to 100%.
         settings.setTextZoom(100);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        /* Geolocation is OFF by default in a WebView, and a disabled provider
+           fails navigator.geolocation IMMEDIATELY with PERMISSION_DENIED -
+           there is no OS prompt at all. That is why "Around You" never asked
+           for location inside the app while the browser asked normally.
+           Enabling the provider is only half of it: the WebChromeClient also
+           has to answer onGeolocationPermissionsShowPrompt (see below). */
+        settings.setGeolocationEnabled(true);
+        try {
+            settings.setGeolocationDatabasePath(getFilesDir().getPath());
+        } catch (Throwable ignored) {}
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
@@ -271,6 +291,14 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** True when the OS has already granted a usable location permission. */
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this,
+                Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this,
+                Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void checkAndRequestAppPermissions() {
         List<String> permissionsNeeded = new ArrayList<>();
         
@@ -302,6 +330,27 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
+            /* ANY grant is enough. Android 12+ offers "approximate location",
+               which denies FINE and grants COARSE - and approximate is exactly
+               what this feature needs (it only publishes a ~1km cell). Checking
+               grantResults[0] alone read that as a denial. */
+            boolean granted = false;
+            for (int result : grantResults) {
+                if (result == PackageManager.PERMISSION_GRANTED) { granted = true; break; }
+            }
+            locationPromptDenied = !granted;
+            if (pendingGeoCallback != null) {
+                // Always answer - a callback left hanging keeps Chromium's
+                // provider waiting and the page's request never settles.
+                pendingGeoCallback.invoke(pendingGeoOrigin, granted, false);
+                pendingGeoCallback = null;
+                pendingGeoOrigin = null;
+            }
+            return;
+        }
+
         if (requestCode == PERMISSION_REQUEST_CODE) {
             if (pendingPermissionRequest != null) {
                 pendingPermissionRequest.grant(pendingPermissionRequest.getResources());
@@ -359,6 +408,42 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 pendingPermissionRequest = request;
                 request.grant(request.getResources());
+            });
+        }
+
+        /**
+         * Chromium asks here before it will hand a position to the page.
+         *
+         * Without an override the default implementation calls callback.invoke
+         * with (origin, false, false), i.e. "denied, don't remember" - so
+         * navigator.geolocation failed instantly with no prompt ever shown. The
+         * runtime grant has to be checked first because a WebView will not show
+         * the OS dialog on its own.
+         */
+        @Override
+        public void onGeolocationPermissionsShowPrompt(final String origin,
+                                                       final GeolocationPermissions.Callback callback) {
+            runOnUiThread(() -> {
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                if (locationPromptDenied) {
+                    // The user already said no this session. Answer immediately
+                    // instead of re-prompting on every retry, so the web layer
+                    // can show its own "blocked" state.
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                // Hold the request until the OS dialog resolves. A WebView will
+                // not raise that dialog itself, so ask here.
+                pendingGeoOrigin = origin;
+                pendingGeoCallback = callback;
+                ActivityCompat.requestPermissions(MainActivity.this,
+                        new String[]{
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                        }, LOCATION_PERMISSION_REQUEST_CODE);
             });
         }
 
@@ -479,6 +564,30 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void setTheme(String theme) {
             updateNativeTheme(theme);
+        }
+
+        /**
+         * Once the user denies location, Android will not show the dialog again
+         * from code - the app has to send them to its own settings page. The
+         * web layer cannot do that itself, so it calls this.
+         */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName()));
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                } catch (Throwable ignored) {}
+            });
+        }
+
+        /** Whether the OS currently allows this app to read the position. */
+        @JavascriptInterface
+        public boolean hasLocationPermissionNow() {
+            return hasLocationPermission();
         }
 
         // The installed app version. The web layer calls this to gate the update
