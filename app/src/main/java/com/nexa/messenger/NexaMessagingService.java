@@ -136,13 +136,18 @@ public class NexaMessagingService extends FirebaseMessagingService {
      */
     static int bumpUnread(Context ctx, String tag, int id) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int n = sp.getInt(KEY_UNREAD, 0) + 1;
+        int n = sp.getInt(KEY_UNREAD, 0);
         String entries = sp.getString(KEY_TAGS, "");
         String entry = (tag == null ? "" : tag) + "#" + id;
+        // Count only NEW notifications. One message fanned out to several of the
+        // user's FCM tokens arrives once per token under the SAME stable tag, so
+        // incrementing unconditionally would inflate the badge (3 deliveries of
+        // one message would read "3 unread").
         if (!("," + entries + ",").contains("," + entry + ",")) {
+            n++;
             entries = entries.isEmpty() ? entry : entries + "," + entry;
+            sp.edit().putInt(KEY_UNREAD, n).putString(KEY_TAGS, entries).apply();
         }
-        sp.edit().putInt(KEY_UNREAD, n).putString(KEY_TAGS, entries).apply();
         return n;
     }
 
