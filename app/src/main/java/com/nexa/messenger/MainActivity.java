@@ -383,6 +383,18 @@ public class MainActivity extends AppCompatActivity {
                 filePathCallback.onReceiveValue(results);
                 filePathCallback = null;
             }
+        } else if (requestCode == INSTALL_PERMISSION_REQUEST_CODE) {
+            /* The user was sent to "Install unknown apps". If they allowed it,
+               finish the update they already started instead of making them tap
+               Update again — the downloaded APK is still sitting in the cache.
+               Without this the flow dead-ends: the toast says "tap Update
+               again" and the cached APK is silently thrown away on the next
+               download, so the update never completes. */
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                    || getPackageManager().canRequestPackageInstalls()) {
+                File apk = new File(new File(getCacheDir(), "updates"), "nexa-update.apk");
+                if (apk.exists()) launchInstaller(apk);
+            }
         }
     }
 
