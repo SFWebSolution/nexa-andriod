@@ -696,6 +696,50 @@ public class MainActivity extends AppCompatActivity {
             return uid == null ? "" : uid;
         }
 
+        // Local badge self-test. Posts a real notification with a count WITHOUT
+        // waiting for an FCM push, so "is my launcher showing badges?" can be
+        // answered from Settings instead of guessing. Returns a human-readable
+        // report the web layer shows in a toast.
+        @JavascriptInterface
+        public String testBadge() {
+            try {
+                android.app.NotificationManager nm =
+                        (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                NexaMessagingService.ensureChannels(MainActivity.this);
+                // Channels only exist on API 26+; below that there is no channel
+                // to inspect and badging is purely launcher-driven.
+                boolean badgeOk = true;
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    android.app.NotificationChannel ch =
+                            nm.getNotificationChannel(NexaMessagingService.DEFAULT_CHANNEL_ID);
+                    badgeOk = ch != null && ch.canShowBadge();
+                }
+                // NotificationManager.areNotificationsEnabled() is API 24+ and
+                // minSdk is 23, so go through the compat helper.
+                boolean notifOn =
+                        androidx.core.app.NotificationManagerCompat.from(MainActivity.this)
+                                .areNotificationsEnabled();
+
+                android.app.Notification n =
+                        new androidx.core.app.NotificationCompat.Builder(
+                                MainActivity.this, NexaMessagingService.DEFAULT_CHANNEL_ID)
+                                .setSmallIcon(R.drawable.ic_notification)
+                                .setContentTitle("Nexa badge test")
+                                .setContentText("If your launcher supports badges, a dot or number should appear on the Nexa icon.")
+                                .setAutoCancel(true)
+                                .setNumber(3)
+                                .build();
+                nm.notify(987654, n);
+
+                String msg = (badgeOk ? "channel badge ON" : "channel badge OFF")
+                        + ", notifications " + (notifOn ? "allowed" : "BLOCKED");
+                android.util.Log.i("NexaFCM", "testBadge: " + msg);
+                return msg;
+            } catch (Throwable t) {
+                return "badge test failed: " + t.getMessage();
+            }
+        }
+
         // In-app update: download the latest APK and hand it to the system
         // installer. Called from the web "Update now" button.
         @JavascriptInterface

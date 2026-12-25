@@ -180,10 +180,17 @@ public class NexaMessagingService extends FirebaseMessagingService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        if (nm.getNotificationChannel(DEFAULT_CHANNEL_ID) == null) {
-            NotificationChannel msg = new NotificationChannel(
+        // Create the channel if missing, and REPAIR it if an older build created
+        // it without badging. NotificationChannel is immutable once created:
+        // re-creating an existing id only applies the settings the user has not
+        // changed, so setShowBadge(true) must be re-applied on every call or an
+        // upgraded install keeps a badge-disabled channel forever.
+        NotificationChannel msg = nm.getNotificationChannel(DEFAULT_CHANNEL_ID);
+        if (msg == null) {
+            msg = new NotificationChannel(
                     DEFAULT_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH);
-            // Required for the launcher-icon badge to appear at all.
+        }
+        if (!msg.canShowBadge()) {
             msg.setShowBadge(true);
             nm.createNotificationChannel(msg);
         }
