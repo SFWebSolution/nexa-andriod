@@ -38,11 +38,8 @@ public class NexaMessagingService extends FirebaseMessagingService {
     static final String CALL_CHANNEL_ID = "nexa_calls";
     private static final String PREFS = "nexa_prefs";
     private static final String KEY_UID = "uid";
-    /* Launcher-icon badge state. The count is a running total of unread message
-       notifications (calls never count) and is mirrored onto the icon through
-       NotificationCompat.Builder#setNumber; the tag#id pairs let us cancel
-       exactly those notifications when the user opens the app. */
-    private static final String KEY_UNREAD = "unread_count";
+    /* tag#id pairs of the message notifications we posted, so exactly those can
+       be cancelled when the user opens the app. */
     private static final String KEY_TAGS = "notif_tags";
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String BACKEND_URL = "https://nexa-backend-e6pq.onrender.com";
@@ -111,18 +108,6 @@ public class NexaMessagingService extends FirebaseMessagingService {
             String tag = (!isCall && msgId != null && !msgId.isEmpty()) ? ("nexa-msg-" + msgId) : null;
             int notifId = isCall ? 2002 : (msgId != null ? msgId.hashCode() : 1001);
 
-            // Home-screen icon badge. setNumber() is the count the launcher
-            // draws. Badging itself is opted into on the CHANNEL (see
-            // ensureChannels) - NotificationCompat.Builder has no setShowBadge.
-            // Calls are excluded: a ringing call is not an unread message.
-            if (!isCall) {
-                int unread = bumpUnread(this, tag, notifId);
-                builder.setNumber(unread);
-                // Vivo/OriginOS ignores setNumber and needs its own provider
-                // call; harmless everywhere else.
-                applyLauncherBadge(this, unread);
-            }
-
             NotificationManagerCompat.from(this).notify(tag, notifId, builder.build());
         } catch (SecurityException se) {
             // POST_NOTIFICATIONS not granted.
@@ -133,59 +118,11 @@ public class NexaMessagingService extends FirebaseMessagingService {
     }
 
     /**
-     * Count one unread message notification and remember it so it can be
-     * cancelled later. Returns the new running total for setNumber().
+     * Cancel the message notifications we posted. Called when the app comes to
+     * the foreground - the user has seen the messages, so they must not keep
+     * sitting in the shade.
      */
-    static int bumpUnread(Context ctx, String tag, int id) {
-        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int n = sp.getInt(KEY_UNREAD, 0);
-        String entries = sp.getString(KEY_TAGS, "");
-        String entry = (tag == null ? "" : tag) + "#" + id;
-        // Count only NEW notifications. One message fanned out to several of the
-        // user's FCM tokens arrives once per token under the SAME stable tag, so
-        // incrementing unconditionally would inflate the badge (3 deliveries of
-        // one message would read "3 unread").
-        if (!("," + entries + ",").contains("," + entry + ",")) {
-            n++;
-            entries = entries.isEmpty() ? entry : entries + "," + entry;
-            sp.edit().putInt(KEY_UNREAD, n).putString(KEY_TAGS, entries).apply();
-        }
-        return n;
-    }
-
-    /**
-     * Cancel the message notifications we posted and zero the icon badge.
-     * Called when the app comes to the foreground - the user has seen the
-     * messages, so the home-screen count must not keep nagging.
-     */
-    /**
-     * Vivo/OriginOS launcher badge.
-     *
-     * Vivo's launcher does NOT read Notification.setNumber() the way AOSP
-     * launchers do, so the standard badge path produces nothing on Vivo even
-     * when the channel allows badging. Vivo instead exposes a private content
-     * provider that the launcher polls; pushing the count there is what actually
-     * draws the number. Everything is best-effort and swallowed: on any other
-     * launcher the provider simply does not exist.
-     */
-    static void applyLauncherBadge(Context ctx, int count) {
-        try {
-            android.os.Bundle extras = new android.os.Bundle();
-            extras.putInt("badge", count);
-            extras.putInt("app_badge", count);
-            extras.putString("package", ctx.getPackageName());
-            extras.putString("class", MainActivity.class.getName());
-            ctx.getContentResolver().call(
-                    android.net.Uri.parse("content://com.vivo.notification.request.content.provider"),
-                    "setAppBadge", null, extras);
-            android.util.Log.i("NexaFCM", "vivo badge -> " + count);
-        } catch (Throwable t) {
-            // Not a Vivo device, or the provider rejected the call.
-            android.util.Log.i("NexaFCM", "vivo badge skipped: " + t.getMessage());
-        }
-    }
-
-    static void clearBadge(Context ctx) {
+    static void clearPostedNotifications(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String entries = sp.getString(KEY_TAGS, "");
         NotificationManagerCompat nm = NotificationManagerCompat.from(ctx);
@@ -203,8 +140,7 @@ public class NexaMessagingService extends FirebaseMessagingService {
                 }
             }
         }
-        sp.edit().putInt(KEY_UNREAD, 0).putString(KEY_TAGS, "").apply();
-        applyLauncherBadge(ctx, 0);
+        sp.edit().putString(KEY_TAGS, "").apply();
     }
 
     /** Create the notification channels up-front so the OS doesn't file messages under "Miscellaneous". */
@@ -212,19 +148,9 @@ public class NexaMessagingService extends FirebaseMessagingService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
-        // Create the channel if missing, and REPAIR it if an older build created
-        // it without badging. NotificationChannel is immutable once created:
-        // re-creating an existing id only applies the settings the user has not
-        // changed, so setShowBadge(true) must be re-applied on every call or an
-        // upgraded install keeps a badge-disabled channel forever.
-        NotificationChannel msg = nm.getNotificationChannel(DEFAULT_CHANNEL_ID);
-        if (msg == null) {
-            msg = new NotificationChannel(
-                    DEFAULT_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH);
-        }
-        if (!msg.canShowBadge()) {
-            msg.setShowBadge(true);
-            nm.createNotificationChannel(msg);
+        if (nm.getNotificationChannel(DEFAULT_CHANNEL_ID) == null) {
+            nm.createNotificationChannel(new NotificationChannel(
+                    DEFAULT_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH));
         }
         if (nm.getNotificationChannel(CALL_CHANNEL_ID) == null) {
             NotificationChannel call = new NotificationChannel(

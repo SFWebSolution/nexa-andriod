@@ -159,7 +159,7 @@ public class MainActivity extends AppCompatActivity {
         // The user is looking at the app, so the home-screen unread badge and
         // its notifications are done. Without this the count would keep
         // climbing and never clear.
-        NexaMessagingService.clearBadge(this);
+        NexaMessagingService.clearPostedNotifications(this);
     }
 
     @Override
@@ -694,61 +694,6 @@ public class MainActivity extends AppCompatActivity {
         public String getPendingOpenUid() {
             String uid = consumePendingOpenUid();
             return uid == null ? "" : uid;
-        }
-
-        // Local badge self-test. Posts a real notification with a count WITHOUT
-        // waiting for an FCM push, so "is my launcher showing badges?" can be
-        // answered from Settings instead of guessing. Returns a human-readable
-        // report the web layer shows in a toast.
-        private boolean isVivo() {
-            String b = android.os.Build.BRAND == null ? "" : android.os.Build.BRAND.toLowerCase();
-            String m = android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER.toLowerCase();
-            return b.contains("vivo") || m.contains("vivo") || b.contains("iqoo") || m.contains("iqoo");
-        }
-
-        @JavascriptInterface
-        public String testBadge() {
-            try {
-                android.app.NotificationManager nm =
-                        (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                NexaMessagingService.ensureChannels(MainActivity.this);
-                // Channels only exist on API 26+; below that there is no channel
-                // to inspect and badging is purely launcher-driven.
-                boolean badgeOk = true;
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    android.app.NotificationChannel ch =
-                            nm.getNotificationChannel(NexaMessagingService.DEFAULT_CHANNEL_ID);
-                    badgeOk = ch != null && ch.canShowBadge();
-                }
-                // NotificationManager.areNotificationsEnabled() is API 24+ and
-                // minSdk is 23, so go through the compat helper.
-                boolean notifOn =
-                        androidx.core.app.NotificationManagerCompat.from(MainActivity.this)
-                                .areNotificationsEnabled();
-
-                android.app.Notification n =
-                        new androidx.core.app.NotificationCompat.Builder(
-                                MainActivity.this, NexaMessagingService.DEFAULT_CHANNEL_ID)
-                                .setSmallIcon(R.drawable.ic_notification)
-                                .setContentTitle("Nexa badge test")
-                                .setContentText("If your launcher supports badges, a dot or number should appear on the Nexa icon.")
-                                .setAutoCancel(true)
-                                .setNumber(3)
-                                .build();
-                nm.notify(987654, n);
-                // Exercise the Vivo/OriginOS provider too - that is the path
-                // that actually draws a number on a Vivo launcher, so testing
-                // only the notification would prove nothing there.
-                NexaMessagingService.applyLauncherBadge(MainActivity.this, 3);
-                boolean vivo = isVivo();
-                String msg = (badgeOk ? "channel badge ON" : "channel badge OFF")
-                        + ", notifications " + (notifOn ? "allowed" : "BLOCKED")
-                        + (vivo ? ", Vivo badge sent" : ", not a Vivo device");
-                android.util.Log.i("NexaFCM", "testBadge: " + msg);
-                return msg;
-            } catch (Throwable t) {
-                return "badge test failed: " + t.getMessage();
-            }
         }
 
         // In-app update: download the latest APK and hand it to the system
