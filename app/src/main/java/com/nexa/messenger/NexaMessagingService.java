@@ -116,7 +116,11 @@ public class NexaMessagingService extends FirebaseMessagingService {
             // ensureChannels) - NotificationCompat.Builder has no setShowBadge.
             // Calls are excluded: a ringing call is not an unread message.
             if (!isCall) {
-                builder.setNumber(bumpUnread(this, tag, notifId));
+                int unread = bumpUnread(this, tag, notifId);
+                builder.setNumber(unread);
+                // Vivo/OriginOS ignores setNumber and needs its own provider
+                // call; harmless everywhere else.
+                applyLauncherBadge(this, unread);
             }
 
             NotificationManagerCompat.from(this).notify(tag, notifId, builder.build());
@@ -154,6 +158,33 @@ public class NexaMessagingService extends FirebaseMessagingService {
      * Called when the app comes to the foreground - the user has seen the
      * messages, so the home-screen count must not keep nagging.
      */
+    /**
+     * Vivo/OriginOS launcher badge.
+     *
+     * Vivo's launcher does NOT read Notification.setNumber() the way AOSP
+     * launchers do, so the standard badge path produces nothing on Vivo even
+     * when the channel allows badging. Vivo instead exposes a private content
+     * provider that the launcher polls; pushing the count there is what actually
+     * draws the number. Everything is best-effort and swallowed: on any other
+     * launcher the provider simply does not exist.
+     */
+    static void applyLauncherBadge(Context ctx, int count) {
+        try {
+            android.os.Bundle extras = new android.os.Bundle();
+            extras.putInt("badge", count);
+            extras.putInt("app_badge", count);
+            extras.putString("package", ctx.getPackageName());
+            extras.putString("class", MainActivity.class.getName());
+            ctx.getContentResolver().call(
+                    android.net.Uri.parse("content://com.vivo.notification.request.content.provider"),
+                    "setAppBadge", null, extras);
+            android.util.Log.i("NexaFCM", "vivo badge -> " + count);
+        } catch (Throwable t) {
+            // Not a Vivo device, or the provider rejected the call.
+            android.util.Log.i("NexaFCM", "vivo badge skipped: " + t.getMessage());
+        }
+    }
+
     static void clearBadge(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String entries = sp.getString(KEY_TAGS, "");
@@ -173,6 +204,7 @@ public class NexaMessagingService extends FirebaseMessagingService {
             }
         }
         sp.edit().putInt(KEY_UNREAD, 0).putString(KEY_TAGS, "").apply();
+        applyLauncherBadge(ctx, 0);
     }
 
     /** Create the notification channels up-front so the OS doesn't file messages under "Miscellaneous". */

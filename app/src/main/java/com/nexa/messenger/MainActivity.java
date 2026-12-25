@@ -700,6 +700,12 @@ public class MainActivity extends AppCompatActivity {
         // waiting for an FCM push, so "is my launcher showing badges?" can be
         // answered from Settings instead of guessing. Returns a human-readable
         // report the web layer shows in a toast.
+        private boolean isVivo() {
+            String b = android.os.Build.BRAND == null ? "" : android.os.Build.BRAND.toLowerCase();
+            String m = android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER.toLowerCase();
+            return b.contains("vivo") || m.contains("vivo") || b.contains("iqoo") || m.contains("iqoo");
+        }
+
         @JavascriptInterface
         public String testBadge() {
             try {
@@ -730,9 +736,14 @@ public class MainActivity extends AppCompatActivity {
                                 .setNumber(3)
                                 .build();
                 nm.notify(987654, n);
-
+                // Exercise the Vivo/OriginOS provider too - that is the path
+                // that actually draws a number on a Vivo launcher, so testing
+                // only the notification would prove nothing there.
+                NexaMessagingService.applyLauncherBadge(MainActivity.this, 3);
+                boolean vivo = isVivo();
                 String msg = (badgeOk ? "channel badge ON" : "channel badge OFF")
-                        + ", notifications " + (notifOn ? "allowed" : "BLOCKED");
+                        + ", notifications " + (notifOn ? "allowed" : "BLOCKED")
+                        + (vivo ? ", Vivo badge sent" : ", not a Vivo device");
                 android.util.Log.i("NexaFCM", "testBadge: " + msg);
                 return msg;
             } catch (Throwable t) {
