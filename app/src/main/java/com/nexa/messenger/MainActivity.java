@@ -102,18 +102,6 @@ public class MainActivity extends AppCompatActivity {
      *  ever dismissed once per Activity (onPageCommitVisible can fire again on
      *  in-app navigation and must not re-run the fade). */
     private boolean splashDismissed = false;
-    private final java.util.List<ObjectAnimator> splashBarAnimators = new java.util.ArrayList<>();
-    /** Guards centreSplashOrbOnWindow() — it measures, so re-running would
-     *  compound the offset. Reset whenever the splash is re-armed. */
-    private boolean splashOrbCentred = false;
-    /** Stage 2 of the splash (the text block fading up under the mark). Held so
-     *  a re-arm can cancel a pending reveal, and so it only runs once. */
-    private final android.os.Handler splashHandler =
-            new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean splashTextRevealed = false;
-    private static final long SPLASH_MARK_DWELL_MS = 550L;
-    /** Bounded retries while the splash has no layout yet. */
-    private int splashCentreAttempts = 0;
 
     private ValueCallback<Uri[]> filePathCallback;
     private PermissionRequest pendingPermissionRequest;
@@ -188,17 +176,9 @@ public class MainActivity extends AppCompatActivity {
                 nativeSplash.setVisibility(View.VISIBLE);
             }
             splashDismissed = false;
-            splashOrbCentred = false;
-            splashCentreAttempts = 0;
-            rearmSplashText();
             webView.setVisibility(View.INVISIBLE);
             webView.reload();
-            centreSplashOrbOnWindow();
-            scheduleSplashTextReveal();
         });
-
-        centreSplashOrbOnWindow();
-        scheduleSplashTextReveal();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -964,100 +944,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Centre the splash ORB on the window, not the whole column.
-     *
-     *  Android 12+'s system splash always draws its icon dead centre, and
-     *  nexa_window_bg.xml does the same, so those two stages agree. The native
-     *  splash is a vertically centred COLUMN (orb + wordmark + tagline +
-     *  equaliser + "loading"), which leaves its orb about half the text block's
-     *  height ABOVE the window centre — ~79dp on an 844dp phone. The mark
-     *  therefore jumped at hand-off, and that jump is the "shaking" on open.
-     *
-     *  Setting the leading spacer's height to the text block's height makes the
-     *  column spacer + orb + text, whose orb centre is exactly H/2 + (S-T)/2,
-     *  i.e. dead centre when S == T. A spacer rather than root padding because
-     *  the root uses fitsSystemWindows, whose insets live in that padding, and
-     *  overwriting it would drop the status-bar inset.
-     *
-     *  Measured, not assumed: the text block's height depends on resolved font
-     *  metrics and the user's font-size setting. */
-    private void centreSplashOrbOnWindow() {
-        if (nativeSplash == null) return;
-        View text = nativeSplash.findViewWithTag("splashText");
-        View spacer = nativeSplash.findViewById(R.id.splashSpacer);
-        if (text == null || spacer == null) return;
-        nativeSplash.post(() -> {
-            try {
-                if (splashOrbCentred) return;
-                if (text.getHeight() == 0) {
-                    // No layout pass yet (the splash may still be GONE at boot).
-                    // Retry shortly instead of silently skipping the correction.
-                    if (splashCentreAttempts++ < 8) {
-                        nativeSplash.postDelayed(this::centreSplashOrbOnWindow, 50);
-                    }
-                    return;
-                }
-                int textH = text.getHeight();
-                int orbH = nativeSplash.findViewWithTag("splashOrb") != null
-                        ? nativeSplash.findViewWithTag("splashOrb").getHeight() : 0;
-                // Keep the column inside the window: spacer + orb + text must
-                // fit, so cap the spacer at whatever is left over. On a short
-                // (landscape) splash that means a partial correction instead of
-                // the "loading" line sliding off the bottom.
-                int room = nativeSplash.getHeight() - orbH - textH
-                        - nativeSplash.getPaddingTop() - nativeSplash.getPaddingBottom();
-                int spacerH = Math.max(0, Math.min(textH, room));
-                android.view.ViewGroup.LayoutParams lp = spacer.getLayoutParams();
-                lp.height = spacerH;
-                spacer.setLayoutParams(lp);
-                splashOrbCentred = true;
-            } catch (Throwable ignored) {}
-        });
-    }
-
-    /** Stage 2: fade the wordmark / tagline / equaliser / loading line up under
-     *  the mark, mirroring the web splash's `.nexa-splash-stage2`.
-     *
-     *  The splash opens on the Nexa mark ALONE. The text block starts at
-     *  alpha 0 and arrives SPLASH_MARK_DWELL_MS later. It is a floor, not a
-     *  delay on the hand-off: hideNativeSplash() can fire first and this simply
-     *  never runs. Same timing and easing as the web so the two stages read as
-     *  one arrival. */
-    private void scheduleSplashTextReveal() {
-        if (splashTextRevealed) return;
-        splashTextRevealed = true;
-        splashHandler.postDelayed(this::revealSplashText, SPLASH_MARK_DWELL_MS);
-    }
-
-    private void revealSplashText() {
-        try {
-            if (nativeSplash == null || splashDismissed) return;
-            View block = nativeSplash.findViewById(R.id.splashTextBlock);
-            if (block == null) return;
-            block.animate().alpha(1f).setDuration(450)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
-                    .start();
-            // The bars have no height until the block is laid out, so their
-            // pivot is only readable now — this is also the first moment they
-            // are visible, so the row is never animated unseen.
-            startSplashEqualiser();
-        } catch (Throwable ignored) {}
-    }
-
-    /** Put the text block back to invisible so a reload replays stage 1. */
-    private void rearmSplashText() {
-        splashHandler.removeCallbacks(this::revealSplashText);
-        splashTextRevealed = false;
-        try {
-            if (nativeSplash == null) return;
-            View block = nativeSplash.findViewById(R.id.splashTextBlock);
-            if (block != null) {
-                block.animate().cancel();
-                block.setAlpha(0f);
-            }
-        } catch (Throwable ignored) {}
-    }
-
     /**
      * Cross-fade the native splash away and reveal the WebView.
      *
@@ -1066,52 +952,17 @@ public class MainActivity extends AppCompatActivity {
      * safe to call from anywhere: the flag makes every call after the first a
      * no-op, so in-app navigation cannot re-hide a WebView the user is using.
      */
-    /**
-     * Run the splash equaliser, mirroring the web splash's nexaSplashEq.
-     *
-     * The five bars are all full height in the layout (that is the CSS default
-     * too — the animation's scaleY is what makes them read as an equaliser). The
-     * web version staggers them by 120ms; a shared 1.15s period with a per-bar
-     * offset reproduces that, and scaling from the bottom keeps them anchored to
-     * the baseline the way transform-origin: bottom center does on the web.
-     */
-    private void startSplashEqualiser() {
-        int[] ids = {R.id.splashBar1, R.id.splashBar2, R.id.splashBar3, R.id.splashBar4, R.id.splashBar5};
-        for (int i = 0; i < ids.length; i++) {
-            View bar = findViewById(ids[i]);
-            if (bar == null) continue;
-            bar.setPivotY(bar.getHeight());
-            ObjectAnimator anim = ObjectAnimator.ofFloat(bar, "scaleY", 0.26f, 1f, 0.26f);
-            anim.setDuration(1150);
-            anim.setStartDelay(i * 120L);
-            anim.setRepeatCount(ObjectAnimator.INFINITE);
-            anim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            anim.start();
-            splashBarAnimators.add(anim);
-        }
-    }
-
-    /** Stop and release the equaliser so it cannot outlive the splash. */
-    private void stopSplashEqualiser() {
-        for (ObjectAnimator a : splashBarAnimators) {
-            try { a.cancel(); } catch (Throwable ignored) {}
-        }
-        splashBarAnimators.clear();
-    }
-
     private void hideNativeSplash() {
         if (splashDismissed) return;
         splashDismissed = true;
         runOnUiThread(() -> {
             try {
-                stopSplashEqualiser();
                 if (webView != null) webView.setVisibility(View.VISIBLE);
                 if (nativeSplash == null) return;
-                // 260ms matches the web splash's own .3s opacity transition, so
-                // the native and web stages fade at the same rate.
+                // Fast cross-fade into the WebView's matching icon-only splash.
                 nativeSplash.animate()
                         .alpha(0f)
-                        .setDuration(260)
+                        .setDuration(150)
                         .withEndAction(() -> {
                             if (nativeSplash != null) nativeSplash.setVisibility(View.GONE);
                         })
@@ -1140,13 +991,13 @@ public class MainActivity extends AppCompatActivity {
         String theme = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", "light");
         boolean dark = "nexa".equals(theme) || "dark".equals(theme);
         try {
-            webView.setBackgroundColor(dark ? 0xFF060C1E : 0xFFEDF1F7);
+            webView.setBackgroundColor(dark ? 0xFF0A0F1C : 0xFFFFFFFF);
         } catch (Throwable ignored) {}
     }
 
     private void updateNativeTheme(String theme) {
         final boolean dark = "nexa".equals(theme) || "dark".equals(theme);
-        final int bg = dark ? 0xFF060C1E : 0xFFEDF1F7;
+        final int bg = dark ? 0xFF0A0F1C : 0xFFFFFFFF;
         // Remember for the next cold start so the native window background is
         // already correct before the page paints (no flash on either theme).
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", dark ? "nexa" : "light").apply();
