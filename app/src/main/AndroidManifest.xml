@@ -69,6 +69,9 @@
                 <data android:scheme="https"
                       android:host="nexa-qydr.onrender.com"
                       android:pathPrefix="/watch.html" />
+                <data android:scheme="https"
+                      android:host="nexa-qydr.onrender.com"
+                      android:pathPrefix="/dashboard.html" />
             </intent-filter>
 
             <!-- Custom scheme fallback (nexa://join.html?...). Used when the
