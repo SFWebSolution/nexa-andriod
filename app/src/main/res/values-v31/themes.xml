@@ -16,7 +16,7 @@
         <item name="android:windowLightNavigationBar">true</item>
 
         <item name="android:windowSplashScreenBackground">@color/splash_system_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nexa_system_splash_icon</item>
-        <item name="android:windowSplashScreenAnimationDuration">200</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>
