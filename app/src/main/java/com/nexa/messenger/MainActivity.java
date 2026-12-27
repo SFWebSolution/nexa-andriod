@@ -38,7 +38,6 @@ import android.animation.ObjectAnimator;
 import android.graphics.drawable.ColorDrawable;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import com.google.firebase.FirebaseApp;
@@ -94,7 +93,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean locationPromptDenied = false;
 
     private WebView webView;
-    private ProgressBar progressBar;
     private LinearLayout layoutOffline;
     private Button btnRetry;
     private View nativeSplash;
@@ -163,7 +161,6 @@ public class MainActivity extends AppCompatActivity {
     private void initViews() {
         nativeSplash = findViewById(R.id.nativeSplash);
         webView = findViewById(R.id.webView);
-        progressBar = findViewById(R.id.progressBar);
         layoutOffline = findViewById(R.id.layoutOffline);
         btnRetry = findViewById(R.id.btnRetry);
 
@@ -388,15 +385,7 @@ public class MainActivity extends AppCompatActivity {
     private class NexaWebChromeClient extends WebChromeClient {
         @Override
         public void onProgressChanged(WebView view, int newProgress) {
-            // Stay hidden behind the splash: a loading line across the logo
-            // looks like a glitch. It only starts reporting once the page has
-            // painted and the splash has handed over.
-            if (splashDismissed && newProgress < 100) {
-                progressBar.setVisibility(View.VISIBLE);
-                progressBar.setProgress(newProgress);
-            } else {
-                progressBar.setVisibility(View.GONE);
-            }
+            // Keep launch clean: no horizontal loading bar across the top edge.
         }
 
         @Override
@@ -489,7 +478,6 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
-            progressBar.setVisibility(View.GONE);
             // Fallback: onPageCommitVisible needs API 23+ and is skipped when a
             // load is served entirely from cache in some Chromium builds. If the
             // page is finished, it has certainly painted.
