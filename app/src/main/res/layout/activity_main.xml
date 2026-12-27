@@ -15,17 +15,6 @@
         android:forceDarkAllowed="false"
         android:visibility="visible" />
 
-    <!-- Top Loading Progress Indicator -->
-    <ProgressBar
-        android:id="@+id/progressBar"
-        style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="match_parent"
-        android:layout_height="3dp"
-        android:layout_alignParentTop="true"
-        android:max="100"
-        android:progressDrawable="@color/progress_bar"
-        android:visibility="gone" />
-
     <!-- Offline / Connection Lost Screen -->
     <LinearLayout
         android:id="@+id/layoutOffline"
