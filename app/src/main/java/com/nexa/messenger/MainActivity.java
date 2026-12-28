@@ -440,6 +440,14 @@ public class MainActivity extends AppCompatActivity {
             MainActivity.this.filePathCallback = filePathCallback;
 
             Intent intent = fileChooserParams.createIntent();
+            String mimeType = intent.getType();
+            if (mimeType == null || mimeType.isEmpty() || "*".equals(mimeType)) {
+                intent.setType("*/*");
+            }
+            if (fileChooserParams.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
             try {
                 startActivityForResult(intent, FILE_CHOOSER_REQUEST_CODE);
             } catch (ActivityNotFoundException e) {
